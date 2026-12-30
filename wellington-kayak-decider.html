@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where to kayak</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#17302f;--mute:#56706d;--line:#d3dfdc;--go:#1b7a4b;--maybe:#94600a;--no:#b23a2e;--accent:#17605f}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d1d;--card:#182b2b;--ink:#e6f0ee;--mute:#9db4b0;--line:#2c4443;--go:#5fcf95;--maybe:#eab75a;--no:#f28b7f;--accent:#7fcfc9}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.1rem;margin:0 0 10px}
+p{margin:0 0 10px}.mute{color:var(--mute);font-size:.9rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}
+input,select{width:104px;min-height:44px;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+button{width:100%;min-height:46px;margin-top:12px;font:inherit;font-weight:600;border:1px solid var(--accent);border-radius:8px;background:transparent;color:var(--accent);cursor:pointer}
+.go{color:var(--go)}.maybe{color:var(--maybe)}.no{color:var(--no)}
+details{border-top:1px solid var(--line)}
+summary{padding:12px 0;cursor:pointer}
+.place{border-top:1px solid var(--line);padding:10px 0}
+details .place{margin-left:16px}
+.row{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.pick{font-size:1.25rem;font-weight:700;margin-bottom:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Where to kayak</h1>
+<p class="mute">Pāuatahanui, Porirua Inlet, Petone and Oriental Bay compared.</p>
+
+<section>
+<h2>Best pick, next 7 days</h2>
+<p id="status" class="mute" role="status">Loading forecast…</p>
+<div id="top"></div>
+</section>
+
+<section>
+<h2>Day by day</h2>
+<p class="mute">Tap a day to compare all four places.</p>
+<div id="days"></div>
+<button id="reload" type="button">Refresh forecast</button>
+</section>
+
+<section>
+<h2>Check conditions yourself</h2>
+<label>Wind (km/h)<input id="wind" type="number" inputmode="decimal" min="0" value="12"></label>
+<label>Gusts (km/h)<input id="gust" type="number" inputmode="decimal" min="0" value="20"></label>
+<label>Wind from<select id="dir"><option value="0">N</option><option value="45">NE</option><option value="90">E</option><option value="135">SE</option><option value="180">S</option><option value="225">SW</option><option value="270">W</option><option value="315" selected>NW</option></select></label>
+<label>South coast swell (m)<input id="swell" type="number" inputmode="decimal" min="0" step="0.1" value="1"></label>
+<label>Hours from high tide<input id="tide" type="number" inputmode="decimal" min="0" max="6.5" step="0.5" value="1"></label>
+<label>Thunder or a wind warning?<select id="warn"><option value="0">No</option><option value="1">Yes</option></select></label>
+<div id="manual" aria-live="polite"></div>
+</section>
+
+<section>
+<h2>Your limits</h2>
+<label>Max wind (km/h)<input id="maxWind" type="number" inputmode="decimal" min="1" value="18"></label>
+<label>Max gusts (km/h)<input id="maxGust" type="number" inputmode="decimal" min="1" value="25"></label>
+<label>Max waves (m)<input id="maxWave" type="number" inputmode="decimal" min="0.05" step="0.05" value="0.2"></label>
+<label>Max hours from high tide (inlets only)<input id="maxTide" type="number" inputmode="decimal" min="0.5" step="0.5" value="2"></label>
+<label>Trip length (hours)<input id="trip" type="number" inputmode="numeric" min="1" max="5" step="1" value="2"></label>
+<p class="mute">Up to 30% over a wind or wave limit, or an hour outside the tide window, counts as marginal.</p>
+</section>
+
+<section>
+<h2>How each place is judged</h2>
+<p><b>Pāuatahanui Inlet:</b> no ocean swell. Westerlies and easterlies have the longest run to build chop. Shallow away from high tide.</p>
+<p><b>Porirua Inlet:</b> no ocean swell. Chop builds most in northeasterlies and southwesterlies, along its length. Shallow away from high tide.</p>
+<p><b>Petone:</b> open to southerlies, and some south coast swell. Flatter in northerlies, but they blow you away from shore.</p>
+<p><b>Oriental Bay:</b> open to northerlies and northeasterlies. Flatter in southerlies, but they blow you away from shore.</p>
+<p class="mute">Offshore wind over 15 km/h counts as marginal at Petone and Oriental Bay, even when the water looks flat.</p>
+</section>
+
+<section>
+<h2>Before you go</h2>
+<p>Wave heights are rough estimates from wind speed, direction and approximate distances across the water. The share of swell reaching Petone and Oriental Bay is a guess, so trust your eyes over this page.</p>
+<p>Tide times can be an hour or more out, especially weeks ahead. Check a tide table.</p>
+<p>Check MetService's marine forecast for warnings, which this page can't see. If you see whitecaps, don't launch.</p>
+<p class="mute">Forecast data: Open-Meteo.com. Needs internet.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), TZ='Pacific/Auckland';
+// fetch: approx km of open water upwind, for wind FROM N,NE,E,SE,S,SW,W,NW
+// swell: guessed share of south coast swell that arrives. off: wind direction that blows offshore
+const PLACES=[
+ {name:'Pāuatahanui Inlet',lat:-41.100,lon:174.895,fetch:[1,1.5,2.5,1.2,1,1.5,3,1.5],swell:0,tidal:true},
+ {name:'Porirua Inlet',lat:-41.118,lon:174.850,fetch:[1.5,2.5,.8,.7,1.5,2.5,.7,.8],swell:0,tidal:true},
+ {name:'Petone',lat:-41.230,lon:174.875,fetch:[.4,.6,1.5,4,9,8,1.5,.5],swell:.08,off:0},
+ {name:'Oriental Bay',lat:-41.289,lon:174.795,fetch:[5,9,.8,.4,.3,.5,1.3,2.5],swell:.02,off:180}
+];
+const OCEAN={lat:-41.45,lon:174.85};
+// Reference high tide: 29 Dec 2026 14:29 NZDT (MetService, Mana / Porirua Harbour)
+const REF=Date.UTC(2026,11,29,1,29)/36e5, CYCLE=12.4206;
+const num=(id,d)=>{const v=parseFloat($(id).value);return Number.isFinite(v)&&v>=0?v:d};
+const nearestHigh=h=>REF+Math.round((h-REF)/CYCLE)*CYCLE;
+const limits=()=>({wind:num('maxWind',18)||18,gust:num('maxGust',25)||25,wave:num('maxWave',.2)||.2,tide:num('maxTide',2)||2,trip:Math.min(5,Math.max(1,Math.round(num('trip',2))))});
+const angle=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
+const compass=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
+function waves(p,kmh,dir,swell,swellDir){
+  const x=((dir%360)+360)%360/45,i=Math.floor(x)%8,f=x-Math.floor(x);
+  const km=p.fetch[i]*(1-f)+p.fetch[(i+1)%8]*f;
+  const chop=.0016*(kmh/3.6)*Math.sqrt(km*1000/9.81); // fetch-limited wave growth
+  const sw=p.swell&&swell!=null&&angle(swellDir??180,180)<=75?swell*p.swell:0;
+  return Math.hypot(chop,sw);
+}
+// hours: [{wind,gust,dir,swell,swellDir}], tide: furthest hours from high tide
+function judge(p,hours,tide,warn,L){
+  let level=0;const why=[],add=(l,t)=>{level=Math.max(level,l);why.push(t)};
+  const c={wind:Math.max(...hours.map(h=>h.wind)),gust:Math.max(...hours.map(h=>h.gust)),wave:Math.max(...hours.map(h=>waves(p,h.wind,h.dir,h.swell,h.swellDir)))};
+  if(c.wind>L.wind)add(c.wind>L.wind*1.3?2:1,`Wind over your ${L.wind} limit`);
+  if(c.gust>L.gust)add(c.gust>L.gust*1.3?2:1,`Gusts over your ${L.gust} limit`);
+  if(c.wave>L.wave)add(c.wave>L.wave*1.3?2:1,`Waves over your ${L.wave} m limit`);
+  if(p.off!=null&&hours.some(h=>h.wind>15&&angle(h.dir,p.off)<=60))add(1,'Offshore wind, blows you away from shore');
+  if(p.swell>=.05&&hours.some(h=>h.swell==null))add(1,'No swell data');
+  if(p.tidal&&tide>L.tide)add(tide>L.tide+1?2:1,`Up to ${tide.toFixed(1)} h from high tide, may be shallow`);
+  if(warn)add(2,'Thunder or a wind warning');
+  return {p,c,level,why,dir:hours[Math.floor(hours.length/2)].dir,score:c.wind/L.wind+c.gust/L.gust+c.wave/L.wave+(p.tidal?.2*tide/L.tide:0)};
+}
+const NAMES=['Go','Marginal','Don’t go'],CLS=['go','maybe','no'];
+const better=(a,b)=>a.level-b.level||a.score-b.score;
+const badge=r=>`<span class="${CLS[r.level]}">${NAMES[r.level]}</span>`;
+const reasons=r=>r.why.length?`<div class="mute">${r.why.join('. ')}.</div>`:'';
+function manual(){
+  if(['wind','gust','tide','swell'].some(i=>num(i,null)===null)){$('manual').innerHTML='<p>Fill in all the numbers to compare.</p>';return}
+  const h=[{wind:num('wind'),gust:num('gust'),dir:+$('dir').value,swell:num('swell'),swellDir:180}],L=limits();
+  $('manual').innerHTML=PLACES.map(p=>judge(p,h,num('tide'),$('warn').value==='1',L)).sort(better)
+   .map(r=>`<div class="place"><div class="row"><span>${r.p.name}</span>${badge(r)}</div>Waves about ${r.c.wave.toFixed(2)} m${reasons(r)}</div>`).join('');
+}
+let data=null;
+const fmt=(h,o)=>new Intl.DateTimeFormat('en-NZ',{timeZone:TZ,...o}).format(new Date(h*36e5));
+const day=h=>fmt(h,{weekday:'short',day:'numeric',month:'short'}),clock=h=>fmt(h,{hour:'numeric',minute:'2-digit'});
+const facts=r=>`${clock(r.start)} to ${clock(r.end)}<br>Wind ${Math.round(r.c.wind)} ${compass(r.dir)}, gusts ${Math.round(r.c.gust)} km/h, waves about ${r.c.wave.toFixed(2)} m, rain ${Math.round(r.rain)}%${r.p.tidal?`<div class="mute">High tide about ${clock(r.high)}</div>`:''}`;
+function slots(p,H,sea,L){
+  const best={};
+  for(let i=0;i+L.trip<H.time.length;i++){
+    const start=H.time[i]/3600,end=start+L.trip;
+    if(start<Date.now()/36e5)continue;
+    const idx=Array.from({length:L.trip+1},(_,k)=>i+k);
+    if(!idx.every(k=>H.is_day[k]===1&&H.wind_speed_10m[k]!=null&&H.wind_gusts_10m[k]!=null&&H.wind_direction_10m[k]!=null))continue;
+    const hours=idx.map(k=>({wind:H.wind_speed_10m[k],gust:H.wind_gusts_10m[k],dir:H.wind_direction_10m[k],...(sea.get(H.time[k])||{swell:null})}));
+    const max=k=>Math.max(...idx.map(j=>H[k][j]??0)),high=nearestHigh((start+end)/2);
+    const r={...judge(p,hours,Math.max(Math.abs(start-high),Math.abs(end-high)),max('weather_code')>=95,L),start,end,high,rain:max('precipitation_probability')};
+    const d=day(start);if(!best[d]||better(r,best[d])<0)best[d]=r;
+  }
+  return best;
+}
+let open=null;
+function render(){
+  manual();if(!data)return;
+  const L=limits(),per=PLACES.map((p,i)=>slots(p,data.land[i].hourly,data.sea,L)),days={};
+  per.forEach(b=>Object.entries(b).forEach(([d,r])=>(days[d]??=[]).push(r)));
+  const list=Object.entries(days).map(([d,rs])=>[d,rs.sort(better)]).sort((a,b)=>a[1][0].start-b[1][0].start);
+  if(!list.length){$('status').textContent='No daylight slots found for that trip length.';$('top').textContent=$('days').textContent='';return}
+  const best=list.map(x=>x[1][0]).sort(better)[0],n=list.filter(x=>x[1][0].level===0).length;
+  $('status').textContent=(n?`${n} day${n>1?'s have':' has'} a “Go” somewhere.`:'No “Go” slots this week. This is the least bad.')+(data.sea.size?'':' Swell data didn’t load.');
+  $('top').innerHTML=`<div class="pick">${best.p.name}, ${day(best.start)}</div><div>${badge(best)}, ${facts(best)}</div>${reasons(best)}`;
+  if(open===null)open=new Set([list[0][0]]);
+  $('days').innerHTML=list.map(([d,rs])=>`<details data-d="${d}"${open.has(d)?' open':''}><summary><b>${d}:</b> ${rs[0].level===2?'<span class="no">nowhere suitable</span>':`${rs[0].p.name}, ${badge(rs[0])}`}</summary>${rs.map(r=>`<div class="place"><div class="row"><span>${r.p.name}</span>${badge(r)}</div>${facts(r)}${reasons(r)}</div>`).join('')}</details>`).join('');
+  document.querySelectorAll('#days details').forEach(e=>e.addEventListener('toggle',()=>e.open?open.add(e.dataset.d):open.delete(e.dataset.d)));
+}
+async function get(u){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+  try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}
+}
+async function load(){
+  $('status').textContent='Loading forecast…';
+  const tail='&timezone=Pacific%2FAuckland&timeformat=unixtime&forecast_days=7',tz=PLACES.map(()=>'Pacific%2FAuckland').join(',');
+  const [land,sea]=await Promise.allSettled([
+    get(`https://api.open-meteo.com/v1/forecast?latitude=${PLACES.map(p=>p.lat)}&longitude=${PLACES.map(p=>p.lon)}&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation_probability,weather_code,is_day&wind_speed_unit=kmh&timezone=${tz}&timeformat=unixtime&forecast_days=7`),
+    get(`https://marine-api.open-meteo.com/v1/marine?latitude=${OCEAN.lat}&longitude=${OCEAN.lon}&hourly=swell_wave_height,swell_wave_direction${tail}`)]);
+  if(land.status!=='fulfilled'||!Array.isArray(land.value)||land.value.length!==PLACES.length||!land.value.every(x=>x.hourly)){
+    data=null;$('top').textContent=$('days').textContent='';
+    $('status').textContent='Couldn’t load the forecast. Open this file in your browser with internet on, or enter conditions yourself below.';return;
+  }
+  const m=new Map(),s=sea.status==='fulfilled'&&sea.value.hourly;
+  if(s)s.time.forEach((t,i)=>{if(s.swell_wave_height[i]!=null)m.set(t,{swell:s.swell_wave_height[i],swellDir:s.swell_wave_direction[i]})});
+  data={land:land.value,sea:m};render();
+}
+document.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',render));
+$('reload').addEventListener('click',load);
+manual();load();
+</script>
+</body>
+</html>
